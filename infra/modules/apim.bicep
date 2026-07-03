@@ -55,7 +55,7 @@ resource api 'Microsoft.ApiManagement/service/apis@2023-09-01-preview' = {
     protocols: [
       'https'
     ]
-    subscriptionRequired: false
+    subscriptionRequired: true
     apiType: 'http'
   }
 }
@@ -135,7 +135,55 @@ resource apiPolicy 'Microsoft.ApiManagement/service/apis/policies@2023-09-01-pre
   ]
 }
 
-// --- Seed custom groups, users, and memberships (APIM-native, Basic identity) ---
+// --- Products: default Starter/Unlimited plus a custom Group Subscriptions product ---
+// The Starter and Unlimited products are auto-created by APIM on service provisioning; declaring
+// them here makes their published state and API assignment reproducible in IaC. The application
+// enforces its own per-user / per-group limits, so subscriptionsLimit is set high here and further
+// raised post-deploy by infra/scripts/Set-ProductSubscriptionLimits.ps1.
+
+var apimProducts = [
+  {
+    id: 'starter'
+    displayName: 'Starter'
+    description: 'Starter product for evaluating the Group Subscriptions API.'
+    approvalRequired: false
+    subscriptionsLimit: 10000
+  }
+  {
+    id: 'unlimited'
+    displayName: 'Unlimited'
+    description: 'Unlimited access to the Group Subscriptions API (approval required).'
+    approvalRequired: true
+    subscriptionsLimit: 10000
+  }
+  {
+    id: 'group-subscriptions'
+    displayName: 'Group Subscriptions'
+    description: 'Product backing self-service, Entra ID group-governed subscriptions.'
+    approvalRequired: false
+    subscriptionsLimit: 10000
+  }
+]
+
+resource products 'Microsoft.ApiManagement/service/products@2023-09-01-preview' = [for p in apimProducts: {
+  parent: apim
+  name: p.id
+  properties: {
+    displayName: p.displayName
+    description: p.description
+    subscriptionRequired: true
+    approvalRequired: p.approvalRequired
+    subscriptionsLimit: p.subscriptionsLimit
+    state: 'published'
+  }
+}]
+
+resource productApis 'Microsoft.ApiManagement/service/products/apis@2023-09-01-preview' = [for (p, i) in apimProducts: {
+  parent: products[i]
+  name: api.name
+}]
+
+
 
 var apimGroups = [
   'Group1'
@@ -207,8 +255,20 @@ resource groupMemberships 'Microsoft.ApiManagement/service/groups/users@2023-09-
   ]
 }]
 
+// Make the custom Group Subscriptions product visible to the seeded custom groups so their members
+// can see and subscribe to it in the developer portal (default products are only visible to the
+// built-in Administrators/Developers groups).
+resource productGroups 'Microsoft.ApiManagement/service/products/groups@2023-09-01-preview' = [for g in apimGroups: {
+  name: '${apimName}/group-subscriptions/${toLower(g)}'
+  dependsOn: [
+    products
+    groups
+  ]
+}]
+
 output apimName string = apim.name
 output apimId string = apim.id
 output apimPrincipalId string = apim.identity.principalId
 output gatewayUrl string = apim.properties.gatewayUrl
 output developerPortalUrl string = apim.properties.developerPortalUrl
+output productIds array = [for p in apimProducts: p.id]

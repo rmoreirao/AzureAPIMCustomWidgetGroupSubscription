@@ -5,7 +5,7 @@
     "_generator": {
       "name": "bicep",
       "version": "0.34.44.8038",
-      "templateHash": "1504737695662750663"
+      "templateHash": "3789299743340142927"
     }
   },
   "parameters": {
@@ -720,7 +720,7 @@
             "_generator": {
               "name": "bicep",
               "version": "0.34.44.8038",
-              "templateHash": "16187517399282065114"
+              "templateHash": "14729957741031756381"
             }
           },
           "parameters": {
@@ -818,6 +818,29 @@
               }
             ],
             "managedIdentitySnippet": "[if(empty(parameters('functionAuthResource')), '', format('<authentication-managed-identity resource=\"{0}\" />', parameters('functionAuthResource')))]",
+            "apimProducts": [
+              {
+                "id": "starter",
+                "displayName": "Starter",
+                "description": "Starter product for evaluating the Group Subscriptions API.",
+                "approvalRequired": false,
+                "subscriptionsLimit": 10000
+              },
+              {
+                "id": "unlimited",
+                "displayName": "Unlimited",
+                "description": "Unlimited access to the Group Subscriptions API (approval required).",
+                "approvalRequired": true,
+                "subscriptionsLimit": 10000
+              },
+              {
+                "id": "group-subscriptions",
+                "displayName": "Group Subscriptions",
+                "description": "Product backing self-service, Entra ID group-governed subscriptions.",
+                "approvalRequired": false,
+                "subscriptionsLimit": 10000
+              }
+            ],
             "apimGroups": [
               "Group1",
               "Group2",
@@ -897,7 +920,7 @@
                 "protocols": [
                   "https"
                 ],
-                "subscriptionRequired": false,
+                "subscriptionRequired": true,
                 "apiType": "http"
               },
               "dependsOn": [
@@ -934,6 +957,39 @@
                 "[resourceId('Microsoft.ApiManagement/service/apis', parameters('apimName'), 'group-subscriptions')]",
                 "apiOperations",
                 "[resourceId('Microsoft.ApiManagement/service/backends', parameters('apimName'), 'group-subscriptions-functions')]"
+              ]
+            },
+            {
+              "copy": {
+                "name": "products",
+                "count": "[length(variables('apimProducts'))]"
+              },
+              "type": "Microsoft.ApiManagement/service/products",
+              "apiVersion": "2023-09-01-preview",
+              "name": "[format('{0}/{1}', parameters('apimName'), variables('apimProducts')[copyIndex()].id)]",
+              "properties": {
+                "displayName": "[variables('apimProducts')[copyIndex()].displayName]",
+                "description": "[variables('apimProducts')[copyIndex()].description]",
+                "subscriptionRequired": true,
+                "approvalRequired": "[variables('apimProducts')[copyIndex()].approvalRequired]",
+                "subscriptionsLimit": "[variables('apimProducts')[copyIndex()].subscriptionsLimit]",
+                "state": "published"
+              },
+              "dependsOn": [
+                "[resourceId('Microsoft.ApiManagement/service', parameters('apimName'))]"
+              ]
+            },
+            {
+              "copy": {
+                "name": "productApis",
+                "count": "[length(variables('apimProducts'))]"
+              },
+              "type": "Microsoft.ApiManagement/service/products/apis",
+              "apiVersion": "2023-09-01-preview",
+              "name": "[format('{0}/{1}/{2}', parameters('apimName'), variables('apimProducts')[copyIndex()].id, 'group-subscriptions')]",
+              "dependsOn": [
+                "[resourceId('Microsoft.ApiManagement/service/apis', parameters('apimName'), 'group-subscriptions')]",
+                "[resourceId('Microsoft.ApiManagement/service/products', parameters('apimName'), variables('apimProducts')[copyIndex()].id)]"
               ]
             },
             {
@@ -984,6 +1040,19 @@
                 "groups",
                 "users"
               ]
+            },
+            {
+              "copy": {
+                "name": "productGroups",
+                "count": "[length(variables('apimGroups'))]"
+              },
+              "type": "Microsoft.ApiManagement/service/products/groups",
+              "apiVersion": "2023-09-01-preview",
+              "name": "[format('{0}/group-subscriptions/{1}', parameters('apimName'), toLower(variables('apimGroups')[copyIndex()]))]",
+              "dependsOn": [
+                "groups",
+                "products"
+              ]
             }
           ],
           "outputs": {
@@ -1006,6 +1075,13 @@
             "developerPortalUrl": {
               "type": "string",
               "value": "[reference(resourceId('Microsoft.ApiManagement/service', parameters('apimName')), '2023-09-01-preview').developerPortalUrl]"
+            },
+            "productIds": {
+              "type": "array",
+              "copy": {
+                "count": "[length(variables('apimProducts'))]",
+                "input": "[variables('apimProducts')[copyIndex()].id]"
+              }
             }
           }
         }
