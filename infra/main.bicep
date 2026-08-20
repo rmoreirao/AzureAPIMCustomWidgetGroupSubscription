@@ -34,6 +34,8 @@ var cosmosAccountName = toLower('${prefix}-cosmos-${suffix}')
 var planName = '${prefix}-plan-${suffix}'
 var functionAppName = '${prefix}-func-${suffix}'
 var apimName = '${prefix}-apim-${suffix}'
+var virtualNetworkName = '${prefix}-vnet-${suffix}'
+var networkSecurityGroupName = '${prefix}-functions-nsg-${suffix}'
 // Developer-tier portal hostname is deterministic; computed here to avoid a circular
 // dependency (the APIM module depends on the Function App host name).
 var developerPortalUrl = 'https://${apimName}.developer.azure-api.net'
@@ -57,11 +59,34 @@ module storage 'modules/storage.bicep' = {
   }
 }
 
+module network 'modules/network.bicep' = {
+  name: 'network'
+  params: {
+    location: location
+    virtualNetworkName: virtualNetworkName
+    networkSecurityGroupName: networkSecurityGroupName
+    tags: tags
+  }
+}
+
 module cosmos 'modules/cosmos.bicep' = {
   name: 'cosmos'
   params: {
     location: location
     accountName: cosmosAccountName
+    tags: tags
+  }
+}
+
+module privateLink 'modules/privateLink.bicep' = {
+  name: 'privateLink'
+  params: {
+    location: location
+    namePrefix: '${prefix}-${suffix}'
+    virtualNetworkId: network.outputs.virtualNetworkId
+    privateEndpointSubnetId: network.outputs.privateEndpointSubnetId
+    cosmosAccountId: cosmos.outputs.accountId
+    storageAccountId: storage.outputs.storageAccountId
     tags: tags
   }
 }
@@ -79,8 +104,12 @@ module functionApp 'modules/functionApp.bicep' = {
     cosmosContainerName: cosmos.outputs.containerName
     apimServiceName: apimName
     devPortalUrl: developerPortalUrl
+    functionSubnetId: network.outputs.functionSubnetId
     tags: tags
   }
+  dependsOn: [
+    privateLink
+  ]
 }
 
 module apim 'modules/apim.bicep' = {
@@ -112,3 +141,8 @@ output apimGatewayUrl string = apim.outputs.gatewayUrl
 output developerPortalUrl string = apim.outputs.developerPortalUrl
 output cosmosEndpoint string = cosmos.outputs.documentEndpoint
 output functionPrincipalId string = functionApp.outputs.functionAppPrincipalId
+output virtualNetworkId string = network.outputs.virtualNetworkId
+output functionSubnetId string = network.outputs.functionSubnetId
+output privateEndpointSubnetId string = network.outputs.privateEndpointSubnetId
+output cosmosPrivateEndpointId string = privateLink.outputs.cosmosPrivateEndpointId
+output storagePrivateEndpointIds array = privateLink.outputs.storagePrivateEndpointIds

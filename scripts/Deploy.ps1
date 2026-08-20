@@ -188,6 +188,13 @@ if (-not (Get-Command az -ErrorAction SilentlyContinue)) {
 }
 
 az account set --subscription $subscriptionId | Out-Null
+$providerState = az provider show --namespace Microsoft.App --query registrationState -o tsv 2>$null
+if ($providerState -ne "Registered") {
+  az provider register --namespace Microsoft.App --wait -o none
+  if ($LASTEXITCODE -ne 0) {
+    Write-Warning "Could not register Microsoft.App; ensure it is registered at subscription scope."
+  }
+}
 
 Write-Host "Ensuring resource group '$resourceGroup' in '$location'..." -ForegroundColor Cyan
 az group create --name $resourceGroup --location $location -o none
@@ -236,6 +243,53 @@ if (Test-Path $zipPath) { Remove-Item $zipPath -Force }
 Compress-Archive -Path (Join-Path $publishDir "*") -DestinationPath $zipPath -Force
 az functionapp deployment source config-zip -g $resourceGroup -n $functionAppName --src $zipPath -o none
 if ($LASTEXITCODE -ne 0) { throw "Function App zip deploy failed." }
+
+Write-Host "Waiting for the Function host to become healthy..." -ForegroundColor Cyan
+az functionapp restart -g $resourceGroup -n $functionAppName -o none
+if ($LASTEXITCODE -ne 0) { throw "Function App restart failed." }
+
+$healthUrl = "https://$functionAppName.azurewebsites.net/admin/host/status"
+$expectedFunctions = @(
+  "CorsPreflight",
+  "GetGroupSubscriptionsApim",
+  "GetUserGroupsApim",
+  "GetUserSubscriptions",
+  "ManageGroupSubscriptionApim",
+  "ManageUserSubscription",
+  "SaveGroupSubscriptionApim",
+  "SaveUserSubscription"
+)
+$hostHealthy = $false
+for ($attempt = 1; $attempt -le 20; $attempt++) {
+  $statusCode = curl.exe -s -o NUL -w "%{http_code}" --max-time 30 $healthUrl
+  if ($LASTEXITCODE -ne 0) { $statusCode = "000" }
+
+  $loadedFunctionNames = @()
+  if ($statusCode -eq "200" -or $statusCode -eq "401") {
+    $functionResources = @(az functionapp function list -g $resourceGroup -n $functionAppName --query "[].name" -o tsv 2>$null)
+    if ($LASTEXITCODE -eq 0) {
+      $loadedFunctionNames = @($functionResources | ForEach-Object { ($_ -split "/")[-1] })
+    }
+  }
+
+  $missingFunctions = @($expectedFunctions | Where-Object { $_ -notin $loadedFunctionNames })
+  Write-Host "  Health attempt ${attempt}: HTTP $statusCode, loaded functions $($loadedFunctionNames.Count), missing $($missingFunctions -join ', ')" -ForegroundColor DarkGray
+  if ($missingFunctions.Count -eq 0) {
+    $hostHealthy = $true
+    break
+  }
+
+  Start-Sleep -Seconds 15
+}
+
+if (-not $hostHealthy) {
+  Write-Warning "Function VNet integration:"
+  $functionAppId = az functionapp show -g $resourceGroup -n $functionAppName --query id -o tsv
+  az resource show --ids $functionAppId --api-version 2024-11-01 --query "{state:properties.state,subnet:properties.virtualNetworkSubnetId,routeAll:properties.outboundVnetRouting.allTraffic}" -o json
+  Write-Warning "Private endpoint provisioning and DNS configuration:"
+  az network private-endpoint list -g $resourceGroup --query "[].{name:name,state:provisioningState,dns:customDnsConfigs[].fqdn}" -o table
+  throw "Function host did not become healthy after deployment."
+}
 
 # Raise product subscription limits so standalone group subscriptions aren't blocked.
 Write-Host "`nRaising product subscription limits..." -ForegroundColor Cyan

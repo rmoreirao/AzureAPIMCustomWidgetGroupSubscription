@@ -4,8 +4,8 @@
   "metadata": {
     "_generator": {
       "name": "bicep",
-      "version": "0.34.44.8038",
-      "templateHash": "3789299743340142927"
+      "version": "0.46.1.21595",
+      "templateHash": "18300586752566503304"
     }
   },
   "parameters": {
@@ -63,12 +63,14 @@
     "planName": "[format('{0}-plan-{1}', parameters('prefix'), variables('suffix'))]",
     "functionAppName": "[format('{0}-func-{1}', parameters('prefix'), variables('suffix'))]",
     "apimName": "[format('{0}-apim-{1}', parameters('prefix'), variables('suffix'))]",
+    "virtualNetworkName": "[format('{0}-vnet-{1}', parameters('prefix'), variables('suffix'))]",
+    "networkSecurityGroupName": "[format('{0}-functions-nsg-{1}', parameters('prefix'), variables('suffix'))]",
     "developerPortalUrl": "[format('https://{0}.developer.azure-api.net', variables('apimName'))]"
   },
   "resources": [
     {
       "type": "Microsoft.Resources/deployments",
-      "apiVersion": "2022-09-01",
+      "apiVersion": "2025-04-01",
       "name": "monitoring",
       "properties": {
         "expressionEvaluationOptions": {
@@ -95,8 +97,8 @@
           "metadata": {
             "_generator": {
               "name": "bicep",
-              "version": "0.34.44.8038",
-              "templateHash": "2937483919125449231"
+              "version": "0.46.1.21595",
+              "templateHash": "4653170612246640133"
             }
           },
           "parameters": {
@@ -175,7 +177,7 @@
     },
     {
       "type": "Microsoft.Resources/deployments",
-      "apiVersion": "2022-09-01",
+      "apiVersion": "2025-04-01",
       "name": "storage",
       "properties": {
         "expressionEvaluationOptions": {
@@ -199,8 +201,8 @@
           "metadata": {
             "_generator": {
               "name": "bicep",
-              "version": "0.34.44.8038",
-              "templateHash": "4019288507181305977"
+              "version": "0.46.1.21595",
+              "templateHash": "15951784061432907835"
             }
           },
           "parameters": {
@@ -240,10 +242,10 @@
                 "supportsHttpsTrafficOnly": true,
                 "allowBlobPublicAccess": false,
                 "allowSharedKeyAccess": false,
-                "publicNetworkAccess": "Enabled",
+                "publicNetworkAccess": "Disabled",
                 "networkAcls": {
-                  "bypass": "AzureServices",
-                  "defaultAction": "Allow"
+                  "bypass": "None",
+                  "defaultAction": "Deny"
                 }
               }
             }
@@ -263,7 +265,186 @@
     },
     {
       "type": "Microsoft.Resources/deployments",
-      "apiVersion": "2022-09-01",
+      "apiVersion": "2025-04-01",
+      "name": "network",
+      "properties": {
+        "expressionEvaluationOptions": {
+          "scope": "inner"
+        },
+        "mode": "Incremental",
+        "parameters": {
+          "location": {
+            "value": "[parameters('location')]"
+          },
+          "virtualNetworkName": {
+            "value": "[variables('virtualNetworkName')]"
+          },
+          "networkSecurityGroupName": {
+            "value": "[variables('networkSecurityGroupName')]"
+          },
+          "tags": {
+            "value": "[parameters('tags')]"
+          }
+        },
+        "template": {
+          "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+          "contentVersion": "1.0.0.0",
+          "metadata": {
+            "_generator": {
+              "name": "bicep",
+              "version": "0.46.1.21595",
+              "templateHash": "16644136074016320120"
+            }
+          },
+          "parameters": {
+            "location": {
+              "type": "string",
+              "metadata": {
+                "description": "Azure region for the virtual network."
+              }
+            },
+            "virtualNetworkName": {
+              "type": "string",
+              "metadata": {
+                "description": "Name of the virtual network."
+              }
+            },
+            "networkSecurityGroupName": {
+              "type": "string",
+              "metadata": {
+                "description": "Name of the network security group attached to the Function integration subnet."
+              }
+            },
+            "virtualNetworkAddressPrefix": {
+              "type": "string",
+              "defaultValue": "10.20.0.0/24",
+              "metadata": {
+                "description": "Address space for the virtual network."
+              }
+            },
+            "functionSubnetPrefix": {
+              "type": "string",
+              "defaultValue": "10.20.0.0/27",
+              "metadata": {
+                "description": "Address prefix for the Flex Consumption integration subnet."
+              }
+            },
+            "privateEndpointSubnetPrefix": {
+              "type": "string",
+              "defaultValue": "10.20.0.32/27",
+              "metadata": {
+                "description": "Address prefix for private endpoints."
+              }
+            },
+            "tags": {
+              "type": "object",
+              "defaultValue": {},
+              "metadata": {
+                "description": "Tags applied to network resources."
+              }
+            }
+          },
+          "variables": {
+            "functionSubnetName": "functions",
+            "privateEndpointSubnetName": "private-endpoints"
+          },
+          "resources": [
+            {
+              "type": "Microsoft.Network/networkSecurityGroups",
+              "apiVersion": "2024-05-01",
+              "name": "[parameters('networkSecurityGroupName')]",
+              "location": "[parameters('location')]",
+              "tags": "[parameters('tags')]",
+              "properties": {
+                "securityRules": [
+                  {
+                    "name": "AllowAllOutbound",
+                    "properties": {
+                      "priority": 100,
+                      "direction": "Outbound",
+                      "access": "Allow",
+                      "protocol": "*",
+                      "sourceAddressPrefix": "*",
+                      "sourcePortRange": "*",
+                      "destinationAddressPrefix": "*",
+                      "destinationPortRange": "*"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "type": "Microsoft.Network/virtualNetworks",
+              "apiVersion": "2024-05-01",
+              "name": "[parameters('virtualNetworkName')]",
+              "location": "[parameters('location')]",
+              "tags": "[parameters('tags')]",
+              "properties": {
+                "addressSpace": {
+                  "addressPrefixes": [
+                    "[parameters('virtualNetworkAddressPrefix')]"
+                  ]
+                },
+                "subnets": [
+                  {
+                    "name": "[variables('functionSubnetName')]",
+                    "properties": {
+                      "addressPrefix": "[parameters('functionSubnetPrefix')]",
+                      "delegations": [
+                        {
+                          "name": "flex-consumption",
+                          "properties": {
+                            "serviceName": "Microsoft.App/environments"
+                          }
+                        }
+                      ],
+                      "networkSecurityGroup": {
+                        "id": "[resourceId('Microsoft.Network/networkSecurityGroups', parameters('networkSecurityGroupName'))]"
+                      }
+                    }
+                  },
+                  {
+                    "name": "[variables('privateEndpointSubnetName')]",
+                    "properties": {
+                      "addressPrefix": "[parameters('privateEndpointSubnetPrefix')]",
+                      "privateEndpointNetworkPolicies": "Disabled"
+                    }
+                  }
+                ]
+              },
+              "dependsOn": [
+                "[resourceId('Microsoft.Network/networkSecurityGroups', parameters('networkSecurityGroupName'))]"
+              ]
+            }
+          ],
+          "outputs": {
+            "virtualNetworkId": {
+              "type": "string",
+              "value": "[resourceId('Microsoft.Network/virtualNetworks', parameters('virtualNetworkName'))]"
+            },
+            "virtualNetworkName": {
+              "type": "string",
+              "value": "[parameters('virtualNetworkName')]"
+            },
+            "functionSubnetId": {
+              "type": "string",
+              "value": "[resourceId('Microsoft.Network/virtualNetworks/subnets', parameters('virtualNetworkName'), variables('functionSubnetName'))]"
+            },
+            "privateEndpointSubnetId": {
+              "type": "string",
+              "value": "[resourceId('Microsoft.Network/virtualNetworks/subnets', parameters('virtualNetworkName'), variables('privateEndpointSubnetName'))]"
+            },
+            "networkSecurityGroupId": {
+              "type": "string",
+              "value": "[resourceId('Microsoft.Network/networkSecurityGroups', parameters('networkSecurityGroupName'))]"
+            }
+          }
+        }
+      }
+    },
+    {
+      "type": "Microsoft.Resources/deployments",
+      "apiVersion": "2025-04-01",
       "name": "cosmos",
       "properties": {
         "expressionEvaluationOptions": {
@@ -287,8 +468,8 @@
           "metadata": {
             "_generator": {
               "name": "bicep",
-              "version": "0.34.44.8038",
-              "templateHash": "15129422413071077010"
+              "version": "0.46.1.21595",
+              "templateHash": "6112847958182470696"
             }
           },
           "parameters": {
@@ -337,6 +518,7 @@
               "properties": {
                 "databaseAccountOfferType": "Standard",
                 "disableLocalAuth": true,
+                "publicNetworkAccess": "Disabled",
                 "enableFreeTier": false,
                 "consistencyPolicy": {
                   "defaultConsistencyLevel": "Session"
@@ -415,7 +597,276 @@
     },
     {
       "type": "Microsoft.Resources/deployments",
-      "apiVersion": "2022-09-01",
+      "apiVersion": "2025-04-01",
+      "name": "privateLink",
+      "properties": {
+        "expressionEvaluationOptions": {
+          "scope": "inner"
+        },
+        "mode": "Incremental",
+        "parameters": {
+          "location": {
+            "value": "[parameters('location')]"
+          },
+          "namePrefix": {
+            "value": "[format('{0}-{1}', parameters('prefix'), variables('suffix'))]"
+          },
+          "virtualNetworkId": {
+            "value": "[reference(resourceId('Microsoft.Resources/deployments', 'network'), '2025-04-01').outputs.virtualNetworkId.value]"
+          },
+          "privateEndpointSubnetId": {
+            "value": "[reference(resourceId('Microsoft.Resources/deployments', 'network'), '2025-04-01').outputs.privateEndpointSubnetId.value]"
+          },
+          "cosmosAccountId": {
+            "value": "[reference(resourceId('Microsoft.Resources/deployments', 'cosmos'), '2025-04-01').outputs.accountId.value]"
+          },
+          "storageAccountId": {
+            "value": "[reference(resourceId('Microsoft.Resources/deployments', 'storage'), '2025-04-01').outputs.storageAccountId.value]"
+          },
+          "tags": {
+            "value": "[parameters('tags')]"
+          }
+        },
+        "template": {
+          "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+          "contentVersion": "1.0.0.0",
+          "metadata": {
+            "_generator": {
+              "name": "bicep",
+              "version": "0.46.1.21595",
+              "templateHash": "6463390135435768420"
+            }
+          },
+          "parameters": {
+            "location": {
+              "type": "string",
+              "metadata": {
+                "description": "Azure region for private endpoints."
+              }
+            },
+            "namePrefix": {
+              "type": "string",
+              "metadata": {
+                "description": "Prefix used for private endpoint resource names."
+              }
+            },
+            "virtualNetworkId": {
+              "type": "string",
+              "metadata": {
+                "description": "Resource ID of the virtual network linked to private DNS zones."
+              }
+            },
+            "privateEndpointSubnetId": {
+              "type": "string",
+              "metadata": {
+                "description": "Resource ID of the subnet dedicated to private endpoints."
+              }
+            },
+            "cosmosAccountId": {
+              "type": "string",
+              "metadata": {
+                "description": "Resource ID of the Cosmos DB account."
+              }
+            },
+            "storageAccountId": {
+              "type": "string",
+              "metadata": {
+                "description": "Resource ID of the Function storage account."
+              }
+            },
+            "tags": {
+              "type": "object",
+              "defaultValue": {},
+              "metadata": {
+                "description": "Tags applied to private endpoints."
+              }
+            }
+          },
+          "variables": {
+            "cosmosPrivateDnsZoneName": "privatelink.documents.azure.com",
+            "storageServices": [
+              {
+                "groupId": "blob",
+                "privateDnsZoneName": "[format('privatelink.blob.{0}', environment().suffixes.storage)]"
+              },
+              {
+                "groupId": "queue",
+                "privateDnsZoneName": "[format('privatelink.queue.{0}', environment().suffixes.storage)]"
+              },
+              {
+                "groupId": "table",
+                "privateDnsZoneName": "[format('privatelink.table.{0}', environment().suffixes.storage)]"
+              }
+            ]
+          },
+          "resources": [
+            {
+              "type": "Microsoft.Network/privateDnsZones",
+              "apiVersion": "2024-06-01",
+              "name": "[variables('cosmosPrivateDnsZoneName')]",
+              "location": "global"
+            },
+            {
+              "type": "Microsoft.Network/privateDnsZones/virtualNetworkLinks",
+              "apiVersion": "2024-06-01",
+              "name": "[format('{0}/{1}', variables('cosmosPrivateDnsZoneName'), format('{0}-cosmos-link', parameters('namePrefix')))]",
+              "location": "global",
+              "properties": {
+                "registrationEnabled": false,
+                "virtualNetwork": {
+                  "id": "[parameters('virtualNetworkId')]"
+                }
+              },
+              "dependsOn": [
+                "[resourceId('Microsoft.Network/privateDnsZones', variables('cosmosPrivateDnsZoneName'))]"
+              ]
+            },
+            {
+              "copy": {
+                "name": "storagePrivateDnsZones",
+                "count": "[length(variables('storageServices'))]"
+              },
+              "type": "Microsoft.Network/privateDnsZones",
+              "apiVersion": "2024-06-01",
+              "name": "[variables('storageServices')[copyIndex()].privateDnsZoneName]",
+              "location": "global"
+            },
+            {
+              "copy": {
+                "name": "storageDnsLinks",
+                "count": "[length(variables('storageServices'))]"
+              },
+              "type": "Microsoft.Network/privateDnsZones/virtualNetworkLinks",
+              "apiVersion": "2024-06-01",
+              "name": "[format('{0}/{1}', variables('storageServices')[copyIndex()].privateDnsZoneName, format('{0}-{1}-link', parameters('namePrefix'), variables('storageServices')[copyIndex()].groupId))]",
+              "location": "global",
+              "properties": {
+                "registrationEnabled": false,
+                "virtualNetwork": {
+                  "id": "[parameters('virtualNetworkId')]"
+                }
+              },
+              "dependsOn": [
+                "[resourceId('Microsoft.Network/privateDnsZones', variables('storageServices')[copyIndex()].privateDnsZoneName)]"
+              ]
+            },
+            {
+              "type": "Microsoft.Network/privateEndpoints",
+              "apiVersion": "2024-05-01",
+              "name": "[format('{0}-cosmos-pe', parameters('namePrefix'))]",
+              "location": "[parameters('location')]",
+              "tags": "[parameters('tags')]",
+              "properties": {
+                "subnet": {
+                  "id": "[parameters('privateEndpointSubnetId')]"
+                },
+                "privateLinkServiceConnections": [
+                  {
+                    "name": "cosmos",
+                    "properties": {
+                      "privateLinkServiceId": "[parameters('cosmosAccountId')]",
+                      "groupIds": [
+                        "Sql"
+                      ]
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "type": "Microsoft.Network/privateEndpoints/privateDnsZoneGroups",
+              "apiVersion": "2024-05-01",
+              "name": "[format('{0}/{1}', format('{0}-cosmos-pe', parameters('namePrefix')), 'default')]",
+              "properties": {
+                "privateDnsZoneConfigs": [
+                  {
+                    "name": "cosmos",
+                    "properties": {
+                      "privateDnsZoneId": "[resourceId('Microsoft.Network/privateDnsZones', variables('cosmosPrivateDnsZoneName'))]"
+                    }
+                  }
+                ]
+              },
+              "dependsOn": [
+                "[resourceId('Microsoft.Network/privateDnsZones', variables('cosmosPrivateDnsZoneName'))]",
+                "[resourceId('Microsoft.Network/privateEndpoints', format('{0}-cosmos-pe', parameters('namePrefix')))]"
+              ]
+            },
+            {
+              "copy": {
+                "name": "storagePrivateEndpoints",
+                "count": "[length(variables('storageServices'))]"
+              },
+              "type": "Microsoft.Network/privateEndpoints",
+              "apiVersion": "2024-05-01",
+              "name": "[format('{0}-storage-{1}-pe', parameters('namePrefix'), variables('storageServices')[copyIndex()].groupId)]",
+              "location": "[parameters('location')]",
+              "tags": "[parameters('tags')]",
+              "properties": {
+                "subnet": {
+                  "id": "[parameters('privateEndpointSubnetId')]"
+                },
+                "privateLinkServiceConnections": [
+                  {
+                    "name": "[variables('storageServices')[copyIndex()].groupId]",
+                    "properties": {
+                      "privateLinkServiceId": "[parameters('storageAccountId')]",
+                      "groupIds": [
+                        "[variables('storageServices')[copyIndex()].groupId]"
+                      ]
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "copy": {
+                "name": "storageDnsZoneGroups",
+                "count": "[length(variables('storageServices'))]"
+              },
+              "type": "Microsoft.Network/privateEndpoints/privateDnsZoneGroups",
+              "apiVersion": "2024-05-01",
+              "name": "[format('{0}/{1}', format('{0}-storage-{1}-pe', parameters('namePrefix'), variables('storageServices')[copyIndex()].groupId), 'default')]",
+              "properties": {
+                "privateDnsZoneConfigs": [
+                  {
+                    "name": "[variables('storageServices')[copyIndex()].groupId]",
+                    "properties": {
+                      "privateDnsZoneId": "[resourceId('Microsoft.Network/privateDnsZones', variables('storageServices')[copyIndex()].privateDnsZoneName)]"
+                    }
+                  }
+                ]
+              },
+              "dependsOn": [
+                "[resourceId('Microsoft.Network/privateDnsZones', variables('storageServices')[copyIndex()].privateDnsZoneName)]",
+                "[resourceId('Microsoft.Network/privateEndpoints', format('{0}-storage-{1}-pe', parameters('namePrefix'), variables('storageServices')[copyIndex()].groupId))]"
+              ]
+            }
+          ],
+          "outputs": {
+            "cosmosPrivateEndpointId": {
+              "type": "string",
+              "value": "[resourceId('Microsoft.Network/privateEndpoints', format('{0}-cosmos-pe', parameters('namePrefix')))]"
+            },
+            "storagePrivateEndpointIds": {
+              "type": "array",
+              "copy": {
+                "count": "[length(variables('storageServices'))]",
+                "input": "[resourceId('Microsoft.Network/privateEndpoints', format('{0}-storage-{1}-pe', parameters('namePrefix'), variables('storageServices')[copyIndex()].groupId))]"
+              }
+            }
+          }
+        }
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Resources/deployments', 'cosmos')]",
+        "[resourceId('Microsoft.Resources/deployments', 'network')]",
+        "[resourceId('Microsoft.Resources/deployments', 'storage')]"
+      ]
+    },
+    {
+      "type": "Microsoft.Resources/deployments",
+      "apiVersion": "2025-04-01",
       "name": "functionApp",
       "properties": {
         "expressionEvaluationOptions": {
@@ -433,25 +884,28 @@
             "value": "[variables('functionAppName')]"
           },
           "storageAccountName": {
-            "value": "[reference(resourceId('Microsoft.Resources/deployments', 'storage'), '2022-09-01').outputs.storageAccountName.value]"
+            "value": "[reference(resourceId('Microsoft.Resources/deployments', 'storage'), '2025-04-01').outputs.storageAccountName.value]"
           },
           "appInsightsConnectionString": {
-            "value": "[reference(resourceId('Microsoft.Resources/deployments', 'monitoring'), '2022-09-01').outputs.appInsightsConnectionString.value]"
+            "value": "[reference(resourceId('Microsoft.Resources/deployments', 'monitoring'), '2025-04-01').outputs.appInsightsConnectionString.value]"
           },
           "cosmosEndpoint": {
-            "value": "[reference(resourceId('Microsoft.Resources/deployments', 'cosmos'), '2022-09-01').outputs.documentEndpoint.value]"
+            "value": "[reference(resourceId('Microsoft.Resources/deployments', 'cosmos'), '2025-04-01').outputs.documentEndpoint.value]"
           },
           "cosmosDatabaseName": {
-            "value": "[reference(resourceId('Microsoft.Resources/deployments', 'cosmos'), '2022-09-01').outputs.databaseName.value]"
+            "value": "[reference(resourceId('Microsoft.Resources/deployments', 'cosmos'), '2025-04-01').outputs.databaseName.value]"
           },
           "cosmosContainerName": {
-            "value": "[reference(resourceId('Microsoft.Resources/deployments', 'cosmos'), '2022-09-01').outputs.containerName.value]"
+            "value": "[reference(resourceId('Microsoft.Resources/deployments', 'cosmos'), '2025-04-01').outputs.containerName.value]"
           },
           "apimServiceName": {
             "value": "[variables('apimName')]"
           },
           "devPortalUrl": {
             "value": "[variables('developerPortalUrl')]"
+          },
+          "functionSubnetId": {
+            "value": "[reference(resourceId('Microsoft.Resources/deployments', 'network'), '2025-04-01').outputs.functionSubnetId.value]"
           },
           "tags": {
             "value": "[parameters('tags')]"
@@ -463,8 +917,8 @@
           "metadata": {
             "_generator": {
               "name": "bicep",
-              "version": "0.34.44.8038",
-              "templateHash": "14483035505270505843"
+              "version": "0.46.1.21595",
+              "templateHash": "13537366743120058153"
             }
           },
           "parameters": {
@@ -528,6 +982,12 @@
                 "description": "Base URL of the APIM Developer Portal; used to authenticate Dev Portal requests and to allow CORS."
               }
             },
+            "functionSubnetId": {
+              "type": "string",
+              "metadata": {
+                "description": "Resource ID of the subnet used for Flex Consumption outbound VNet integration."
+              }
+            },
             "tags": {
               "type": "object",
               "defaultValue": {},
@@ -562,7 +1022,7 @@
             },
             {
               "type": "Microsoft.Web/sites",
-              "apiVersion": "2023-12-01",
+              "apiVersion": "2024-11-01",
               "name": "[parameters('functionAppName')]",
               "location": "[parameters('location')]",
               "tags": "[parameters('tags')]",
@@ -573,6 +1033,10 @@
               "properties": {
                 "serverFarmId": "[resourceId('Microsoft.Web/serverfarms', parameters('planName'))]",
                 "httpsOnly": true,
+                "virtualNetworkSubnetId": "[parameters('functionSubnetId')]",
+                "outboundVnetRouting": {
+                  "allTraffic": true
+                },
                 "functionAppConfig": {
                   "deployment": {
                     "storage": {
@@ -666,11 +1130,11 @@
             },
             "functionAppPrincipalId": {
               "type": "string",
-              "value": "[reference(resourceId('Microsoft.Web/sites', parameters('functionAppName')), '2023-12-01', 'full').identity.principalId]"
+              "value": "[reference(resourceId('Microsoft.Web/sites', parameters('functionAppName')), '2024-11-01', 'full').identity.principalId]"
             },
             "functionAppHostName": {
               "type": "string",
-              "value": "[reference(resourceId('Microsoft.Web/sites', parameters('functionAppName')), '2023-12-01').defaultHostName]"
+              "value": "[reference(resourceId('Microsoft.Web/sites', parameters('functionAppName')), '2024-11-01').defaultHostName]"
             }
           }
         }
@@ -678,12 +1142,14 @@
       "dependsOn": [
         "[resourceId('Microsoft.Resources/deployments', 'cosmos')]",
         "[resourceId('Microsoft.Resources/deployments', 'monitoring')]",
+        "[resourceId('Microsoft.Resources/deployments', 'network')]",
+        "[resourceId('Microsoft.Resources/deployments', 'privateLink')]",
         "[resourceId('Microsoft.Resources/deployments', 'storage')]"
       ]
     },
     {
       "type": "Microsoft.Resources/deployments",
-      "apiVersion": "2022-09-01",
+      "apiVersion": "2025-04-01",
       "name": "apim",
       "properties": {
         "expressionEvaluationOptions": {
@@ -704,7 +1170,7 @@
             "value": "[parameters('publisherName')]"
           },
           "functionAppHostName": {
-            "value": "[reference(resourceId('Microsoft.Resources/deployments', 'functionApp'), '2022-09-01').outputs.functionAppHostName.value]"
+            "value": "[reference(resourceId('Microsoft.Resources/deployments', 'functionApp'), '2025-04-01').outputs.functionAppHostName.value]"
           },
           "functionAuthResource": {
             "value": "[parameters('functionAuthResource')]"
@@ -719,8 +1185,8 @@
           "metadata": {
             "_generator": {
               "name": "bicep",
-              "version": "0.34.44.8038",
-              "templateHash": "14729957741031756381"
+              "version": "0.46.1.21595",
+              "templateHash": "5680722514723889093"
             }
           },
           "parameters": {
@@ -1092,7 +1558,7 @@
     },
     {
       "type": "Microsoft.Resources/deployments",
-      "apiVersion": "2022-09-01",
+      "apiVersion": "2025-04-01",
       "name": "rbac",
       "properties": {
         "expressionEvaluationOptions": {
@@ -1101,16 +1567,16 @@
         "mode": "Incremental",
         "parameters": {
           "functionPrincipalId": {
-            "value": "[reference(resourceId('Microsoft.Resources/deployments', 'functionApp'), '2022-09-01').outputs.functionAppPrincipalId.value]"
+            "value": "[reference(resourceId('Microsoft.Resources/deployments', 'functionApp'), '2025-04-01').outputs.functionAppPrincipalId.value]"
           },
           "apimName": {
-            "value": "[reference(resourceId('Microsoft.Resources/deployments', 'apim'), '2022-09-01').outputs.apimName.value]"
+            "value": "[reference(resourceId('Microsoft.Resources/deployments', 'apim'), '2025-04-01').outputs.apimName.value]"
           },
           "cosmosAccountName": {
-            "value": "[reference(resourceId('Microsoft.Resources/deployments', 'cosmos'), '2022-09-01').outputs.accountName.value]"
+            "value": "[reference(resourceId('Microsoft.Resources/deployments', 'cosmos'), '2025-04-01').outputs.accountName.value]"
           },
           "storageAccountName": {
-            "value": "[reference(resourceId('Microsoft.Resources/deployments', 'storage'), '2022-09-01').outputs.storageAccountName.value]"
+            "value": "[reference(resourceId('Microsoft.Resources/deployments', 'storage'), '2025-04-01').outputs.storageAccountName.value]"
           }
         },
         "template": {
@@ -1119,8 +1585,8 @@
           "metadata": {
             "_generator": {
               "name": "bicep",
-              "version": "0.34.44.8038",
-              "templateHash": "14217981617189779521"
+              "version": "0.46.1.21595",
+              "templateHash": "3955924036830366373"
             }
           },
           "parameters": {
@@ -1153,13 +1619,14 @@
             "apimServiceContributorRoleId": "312a565d-c81f-4fd8-895a-4e21e48d571c",
             "cosmosDataContributorRoleId": "00000000-0000-0000-0000-000000000002",
             "blobDataOwnerRoleId": "b7e6dc6d-f1e8-4753-8033-0f276bb0955b",
-            "queueDataContributorRoleId": "974c5e8b-45b9-4653-ba55-5f855dd0fb88"
+            "queueDataContributorRoleId": "974c5e8b-45b9-4653-ba55-5f855dd0fb88",
+            "tableDataContributorRoleId": "0a9a7e1f-b9d0-4cc4-a60d-0319b160aaa3"
           },
           "resources": [
             {
               "type": "Microsoft.Authorization/roleAssignments",
               "apiVersion": "2022-04-01",
-              "scope": "[format('Microsoft.ApiManagement/service/{0}', parameters('apimName'))]",
+              "scope": "[resourceId('Microsoft.ApiManagement/service', parameters('apimName'))]",
               "name": "[guid(resourceId('Microsoft.ApiManagement/service', parameters('apimName')), parameters('functionPrincipalId'), variables('apimServiceContributorRoleId'))]",
               "properties": {
                 "principalId": "[parameters('functionPrincipalId')]",
@@ -1180,7 +1647,7 @@
             {
               "type": "Microsoft.Authorization/roleAssignments",
               "apiVersion": "2022-04-01",
-              "scope": "[format('Microsoft.Storage/storageAccounts/{0}', parameters('storageAccountName'))]",
+              "scope": "[resourceId('Microsoft.Storage/storageAccounts', parameters('storageAccountName'))]",
               "name": "[guid(resourceId('Microsoft.Storage/storageAccounts', parameters('storageAccountName')), parameters('functionPrincipalId'), variables('blobDataOwnerRoleId'))]",
               "properties": {
                 "principalId": "[parameters('functionPrincipalId')]",
@@ -1191,12 +1658,23 @@
             {
               "type": "Microsoft.Authorization/roleAssignments",
               "apiVersion": "2022-04-01",
-              "scope": "[format('Microsoft.Storage/storageAccounts/{0}', parameters('storageAccountName'))]",
+              "scope": "[resourceId('Microsoft.Storage/storageAccounts', parameters('storageAccountName'))]",
               "name": "[guid(resourceId('Microsoft.Storage/storageAccounts', parameters('storageAccountName')), parameters('functionPrincipalId'), variables('queueDataContributorRoleId'))]",
               "properties": {
                 "principalId": "[parameters('functionPrincipalId')]",
                 "principalType": "ServicePrincipal",
                 "roleDefinitionId": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', variables('queueDataContributorRoleId'))]"
+              }
+            },
+            {
+              "type": "Microsoft.Authorization/roleAssignments",
+              "apiVersion": "2022-04-01",
+              "scope": "[resourceId('Microsoft.Storage/storageAccounts', parameters('storageAccountName'))]",
+              "name": "[guid(resourceId('Microsoft.Storage/storageAccounts', parameters('storageAccountName')), parameters('functionPrincipalId'), variables('tableDataContributorRoleId'))]",
+              "properties": {
+                "principalId": "[parameters('functionPrincipalId')]",
+                "principalType": "ServicePrincipal",
+                "roleDefinitionId": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', variables('tableDataContributorRoleId'))]"
               }
             }
           ]
@@ -1213,27 +1691,47 @@
   "outputs": {
     "functionAppName": {
       "type": "string",
-      "value": "[reference(resourceId('Microsoft.Resources/deployments', 'functionApp'), '2022-09-01').outputs.functionAppName.value]"
+      "value": "[reference(resourceId('Microsoft.Resources/deployments', 'functionApp'), '2025-04-01').outputs.functionAppName.value]"
     },
     "apimName": {
       "type": "string",
-      "value": "[reference(resourceId('Microsoft.Resources/deployments', 'apim'), '2022-09-01').outputs.apimName.value]"
+      "value": "[reference(resourceId('Microsoft.Resources/deployments', 'apim'), '2025-04-01').outputs.apimName.value]"
     },
     "apimGatewayUrl": {
       "type": "string",
-      "value": "[reference(resourceId('Microsoft.Resources/deployments', 'apim'), '2022-09-01').outputs.gatewayUrl.value]"
+      "value": "[reference(resourceId('Microsoft.Resources/deployments', 'apim'), '2025-04-01').outputs.gatewayUrl.value]"
     },
     "developerPortalUrl": {
       "type": "string",
-      "value": "[reference(resourceId('Microsoft.Resources/deployments', 'apim'), '2022-09-01').outputs.developerPortalUrl.value]"
+      "value": "[reference(resourceId('Microsoft.Resources/deployments', 'apim'), '2025-04-01').outputs.developerPortalUrl.value]"
     },
     "cosmosEndpoint": {
       "type": "string",
-      "value": "[reference(resourceId('Microsoft.Resources/deployments', 'cosmos'), '2022-09-01').outputs.documentEndpoint.value]"
+      "value": "[reference(resourceId('Microsoft.Resources/deployments', 'cosmos'), '2025-04-01').outputs.documentEndpoint.value]"
     },
     "functionPrincipalId": {
       "type": "string",
-      "value": "[reference(resourceId('Microsoft.Resources/deployments', 'functionApp'), '2022-09-01').outputs.functionAppPrincipalId.value]"
+      "value": "[reference(resourceId('Microsoft.Resources/deployments', 'functionApp'), '2025-04-01').outputs.functionAppPrincipalId.value]"
+    },
+    "virtualNetworkId": {
+      "type": "string",
+      "value": "[reference(resourceId('Microsoft.Resources/deployments', 'network'), '2025-04-01').outputs.virtualNetworkId.value]"
+    },
+    "functionSubnetId": {
+      "type": "string",
+      "value": "[reference(resourceId('Microsoft.Resources/deployments', 'network'), '2025-04-01').outputs.functionSubnetId.value]"
+    },
+    "privateEndpointSubnetId": {
+      "type": "string",
+      "value": "[reference(resourceId('Microsoft.Resources/deployments', 'network'), '2025-04-01').outputs.privateEndpointSubnetId.value]"
+    },
+    "cosmosPrivateEndpointId": {
+      "type": "string",
+      "value": "[reference(resourceId('Microsoft.Resources/deployments', 'privateLink'), '2025-04-01').outputs.cosmosPrivateEndpointId.value]"
+    },
+    "storagePrivateEndpointIds": {
+      "type": "array",
+      "value": "[reference(resourceId('Microsoft.Resources/deployments', 'privateLink'), '2025-04-01').outputs.storagePrivateEndpointIds.value]"
     }
   }
 }

@@ -28,6 +28,9 @@ param apimServiceName string
 @description('Base URL of the APIM Developer Portal; used to authenticate Dev Portal requests and to allow CORS.')
 param devPortalUrl string
 
+@description('Resource ID of the subnet used for Flex Consumption outbound VNet integration.')
+param functionSubnetId string
+
 @description('Tags applied to all resources.')
 param tags object = {}
 
@@ -59,7 +62,7 @@ var storageBlobUri = storage.properties.primaryEndpoints.blob
 var storageQueueUri = storage.properties.primaryEndpoints.queue
 var storageTableUri = storage.properties.primaryEndpoints.table
 
-resource functionApp 'Microsoft.Web/sites@2023-12-01' = {
+resource functionApp 'Microsoft.Web/sites@2024-11-01' = {
   name: functionAppName
   location: location
   tags: tags
@@ -70,6 +73,10 @@ resource functionApp 'Microsoft.Web/sites@2023-12-01' = {
   properties: {
     serverFarmId: plan.id
     httpsOnly: true
+    virtualNetworkSubnetId: functionSubnetId
+    outboundVnetRouting: {
+      allTraffic: true
+    }
     functionAppConfig: {
       deployment: {
         storage: {

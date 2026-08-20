@@ -51,7 +51,7 @@ jobs:
           app-name: ${{ vars.AZURE_FUNCTIONAPP_NAME }}
           package: ${{ env.PUBLISH_DIR }}
 
-      - name: Retry deploy (flaky FC1 storage check)
+      - name: Retry deploy
         if: steps.deploy.outcome == 'failure'
         uses: Azure/functions-action@v1
         with:
@@ -64,20 +64,40 @@ jobs:
           RG_NAME: ${{ vars.AZURE_RESOURCE_GROUP }}
         run: |
           set -euo pipefail
-          # A failed/flaky Flex-Consumption deploy can leave the host returning 503. Restart and
-          # poll until the host responds (200/401 = up); fail the job if it never recovers so a
-          # broken deploy can't silently leave the app down.
+          # A failed Flex deployment can leave the host reachable but unable to load its package.
+          # Require both a responsive host and at least one loaded Function trigger.
           az functionapp restart -g "$RG_NAME" -n "$APP_NAME"
           url="https://$APP_NAME.azurewebsites.net/admin/host/status"
+          expected_functions="CorsPreflight GetGroupSubscriptionsApim GetUserGroupsApim GetUserSubscriptions ManageGroupSubscriptionApim ManageUserSubscription SaveGroupSubscriptionApim SaveUserSubscription"
           ok=0
-          for i in $(seq 1 12); do
+          for i in $(seq 1 20); do
             code=$(curl -s -o /dev/null -w "%{http_code}" --max-time 30 "$url" || echo 000)
-            echo "Health attempt $i: HTTP $code"
-            if [ "$code" = "200" ] || [ "$code" = "401" ]; then ok=1; break; fi
+            function_count=0
+            missing_functions="$expected_functions"
+            if [ "$code" = "200" ] || [ "$code" = "401" ]; then
+              function_names=$(az functionapp function list -g "$RG_NAME" -n "$APP_NAME" \
+                --query "[].name" -o tsv 2>/dev/null || true)
+              function_count=$(printf '%s\n' "$function_names" | grep -c . || true)
+              missing_functions=""
+              for function_name in $expected_functions; do
+                if ! printf '%s\n' "$function_names" | grep -q "/${function_name}$"; then
+                  missing_functions="$missing_functions $function_name"
+                fi
+              done
+            fi
+            echo "Health attempt $i: HTTP $code, loaded functions $function_count, missing:${missing_functions:- none}"
+            if [ -z "$missing_functions" ]; then ok=1; break; fi
             sleep 15
           done
           if [ "$ok" != "1" ]; then
             echo "::error::Function host did not become healthy after deploy."
+            echo "Function VNet integration:"
+            app_id=$(az functionapp show -g "$RG_NAME" -n "$APP_NAME" --query id -o tsv)
+            az resource show --ids "$app_id" --api-version 2024-11-01 \
+              --query "{state:properties.state,subnet:properties.virtualNetworkSubnetId,routeAll:properties.outboundVnetRouting.allTraffic}" -o json || true
+            echo "Private endpoint provisioning and DNS configuration:"
+            az network private-endpoint list -g "$RG_NAME" \
+              --query "[].{name:name,state:provisioningState,dns:customDnsConfigs[].fqdn}" -o table || true
             exit 1
           fi
           echo "Function host is healthy."

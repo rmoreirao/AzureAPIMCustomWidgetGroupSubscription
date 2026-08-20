@@ -22,6 +22,8 @@ resource account 'Microsoft.DocumentDB/databaseAccounts@2024-05-15' = {
     databaseAccountOfferType: 'Standard'
     // Keyless: disable account keys, force Entra ID (RBAC) data-plane auth.
     disableLocalAuth: true
+    // Access is provided through a private endpoint in the deployment VNet.
+    publicNetworkAccess: 'Disabled'
     enableFreeTier: false
     consistencyPolicy: {
       defaultConsistencyLevel: 'Session'

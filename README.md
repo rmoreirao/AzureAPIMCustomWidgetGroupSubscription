@@ -15,14 +15,33 @@ The diagrams below are exported automatically from [docs/diagram.drawio](docs/di
 
 ![Solution components](docs/export/diagram-SolutionComponents.png)
 
+### Sample Screenshots
+
+**Azure APIM Groups**
+
+![Azure APIM Groups](docs/export/ScreenshotAPIMGroups.png)
+
+**Azure APIM Group Members**
+
+![Azure APIM Group Members](docs/export/ScreenshotAPIMGroupMember.png)
+
+**DevPortal - Products Page**
+
+![Products Page](docs/export/ScreenshotProduct.png)
+
+**DevPortal - User Profile Page**
+
+![User Profile Page](docs/export/ScreenshotUserProfile.png)
+
 ### Azure resources
 
 | Resource | SKU / Tier | Role |
 |----------|-----------|------|
 | API Management | **Developer** (Dev Portal enabled) | Developer portal + Custom API facade |
-| Function App | Linux, **Consumption (Y1)**, .NET 8 isolated | Backend "Custom APIM API" |
-| Cosmos DB | NoSQL, **Serverless**, `disableLocalAuth` | Group subscription store |
-| Storage Account | Standard LRS | Functions runtime store |
+| Function App | Linux, **Flex Consumption (FC1)**, .NET 8 isolated | Backend "Custom APIM API" |
+| Cosmos DB | NoSQL, **Serverless**, keyless + private endpoint | Group subscription store |
+| Storage Account | Standard LRS, keyless + private endpoints | Functions runtime store |
+| Virtual Network | `/27` Flex integration subnet + private endpoint subnet | Private Function egress |
 | Application Insights + Log Analytics | Pay-as-you-go | Telemetry |
 
 All service-to-service auth is **keyless** via **managed identity** + RBAC:
@@ -180,9 +199,20 @@ These reflect choices validated against a Microsoft-internal sponsored (MCAP) su
 - **Region** — defaults to `northeurope` (West Europe had Cosmos zonal capacity constraints at deploy time).
 - **Function hosting** — uses **Flex Consumption (FC1)**. Consumption (Y1) and Dedicated (B1) plans require
   `Microsoft.Web` "Total VMs" quota, which is 0 on some sponsored subscriptions.
+- **Private networking** — the Function uses a dedicated `/27` subnet delegated to
+  `Microsoft.App/environments`. Cosmos DB and the Function storage Blob, Queue, and Table services
+  have private endpoints in a separate subnet, with private DNS zones linked to the VNet. Public
+  network access is disabled on both accounts.
+- **Outbound routing** — Flex Consumption Route All is enabled. The integration-subnet NSG permits
+  outbound traffic, so the Function can still call APIM control-plane and Developer Portal
+  management endpoints without a firewall, NAT gateway, or forced-tunnel route.
 - **Keyless storage** — the storage account has `allowSharedKeyAccess=false` (often enforced by policy),
   so the Function uses identity-based storage (`AzureWebJobsStorage__blobServiceUri` + deployment storage
-  via `SystemAssignedIdentity`). The Function MI is granted Storage Blob Data Owner + Queue Data Contributor.
+  via `SystemAssignedIdentity`). The Function MI is granted Storage Blob Data Owner plus Queue and
+  Table Data Contributor.
+- **Provider registration** — `Microsoft.App` must be registered before deployment because Flex
+  Consumption VNet integration delegates its subnet to `Microsoft.App/environments`. The deployment
+  script and infrastructure workflow register it automatically.
 - **APIM operations** — the API uses **explicit operations** (not a `/*` wildcard, which did not match at
   the gateway). `subscriptionRequired` is `false` for the management API.
 
@@ -195,4 +225,6 @@ func start
 ```
 
 > Local runs use your developer identity via `DefaultAzureCredential` (`az login`), so the same
-> RBAC assignments must apply to your user for Cosmos/APIM/Graph calls to succeed.
+> RBAC assignments must apply to your user. Cosmos DB and the Function storage account are private;
+> local access also requires connectivity and DNS resolution into the deployment VNet. The default
+> infrastructure does not add a public developer-IP bypass.

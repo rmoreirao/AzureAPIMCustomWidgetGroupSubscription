@@ -34,6 +34,11 @@ jobs:
         uses: azure/cli@v2
         with:
           inlineScript: |
+            provider_state=$(az provider show --namespace Microsoft.App --query registrationState -o tsv 2>/dev/null || echo Unknown)
+            if [ "$provider_state" != "Registered" ]; then
+              az provider register --namespace Microsoft.App --wait ||
+                echo "::warning::Could not register Microsoft.App; ensure it is registered at subscription scope."
+            fi
             az group create \
               --name "${{ vars.AZURE_RESOURCE_GROUP }}" \
               --location "$AZURE_LOCATION"
