@@ -1,7 +1,8 @@
 # AzureAPIMCustomWidgetGroupSubscription
 
-Self-service **group subscriptions** for Azure API Management, where access to a subscription's
-keys is governed by membership of an **Entra ID group** rather than by a single owner.
+**The problem:** Currently, only User / Personal Subscriptions are allowed to be created from the Dev Portal. If a user leaves the team, the subscription keys are lost and the team cannot access the APIs anymore. You need to create a lot of processes to transfer the subscription keys to another user, which is not ideal.
+
+**The solution:** Self-service **group subscriptions** for Azure API Management, where access to a subscription's keys is governed by membership of an **APIM Group** rather than by a single owner.
 
 ## Sample Screenshots
 
