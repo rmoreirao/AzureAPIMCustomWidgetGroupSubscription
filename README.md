@@ -3,19 +3,9 @@
 Self-service **group subscriptions** for Azure API Management, where access to a subscription's
 keys is governed by membership of an **Entra ID group** rather than by a single owner.
 
-## Architecture
+## Sample Screenshots
 
-The diagrams below are exported automatically from [docs/diagram.drawio](docs/diagram.drawio) by a GitHub Actions workflow whenever the source file changes.
-
-### Solution (simplified)
-
-![Solution (simplified)](docs/export/diagram-SolutionSimplified.png)
-
-### Solution components
-
-![Solution components](docs/export/diagram-SolutionComponents.png)
-
-### Sample Screenshots
+Below are screenshots of the Dev Portal and APIM management pages, showing the group subscription flow in action.
 
 **Azure APIM Groups**
 
@@ -32,6 +22,19 @@ The diagrams below are exported automatically from [docs/diagram.drawio](docs/di
 **DevPortal - User Profile Page**
 
 ![User Profile Page](docs/export/ScreenshotUserProfile.png)
+
+
+## Architecture
+
+The diagrams below are exported automatically from [docs/diagram.drawio](docs/diagram.drawio) by a GitHub Actions workflow whenever the source file changes.
+
+### Solution (simplified)
+
+![Solution (simplified)](docs/export/diagram-SolutionSimplified.png)
+
+### Solution components
+
+![Solution components](docs/export/diagram-SolutionComponents.png)
 
 ### Azure resources
 
